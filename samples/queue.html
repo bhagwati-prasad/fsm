@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enterprise Queue FSM Simulator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* --- CSS Visual Cue Library --- */
+        
+        @keyframes shimmer-ingest {
+            0% { background-position: -200% 0; }
+            100% { background-position: 200% 0; }
+        }
+
+        @keyframes pulse-activity {
+            0%, 100% { box-shadow: 0 0 5px rgba(37, 99, 235, 0.2); }
+            50% { box-shadow: 0 0 20px rgba(37, 99, 235, 0.6); }
+        }
+
+        @keyframes pulse-warning {
+            0%, 100% { transform: scale(1); border-color: #f97316; }
+            50% { transform: scale(1.05); border-color: #fdba74; }
+        }
+
+        @keyframes vibrate-error {
+            0% { transform: translate(0); }
+            25% { transform: translate(2px, 2px); }
+            50% { transform: translate(-2px, -2px); }
+            75% { transform: translate(2px, -2px); }
+            100% { transform: translate(0); }
+        }
+
+        /* State Classes */
+        .state-idle { background: #f8fafc; border-color: #cbd5e1; opacity: 0.7; }
+        
+        .state-ingesting { 
+            background: linear-gradient(90deg, #f0fdf4 25%, #dcfce7 50%, #f0fdf4 75%);
+            background-size: 200% 100%;
+            border-color: #22c55e;
+            animation: shimmer-ingest 2s infinite linear;
+        }
+
+        .state-processing { 
+            background: #dbeafe; 
+            border-color: #2563eb; 
+            animation: pulse-activity 1.5s infinite ease-in-out; 
+        }
+
+        .state-congested { 
+            background: #fff7ed; 
+            border-color: #f97316; 
+            animation: pulse-warning 0.8s infinite ease-in-out; 
+            border-width: 4px;
+        }
+
+        .state-circuit_broken { 
+            background: #fef2f2; 
+            border-color: #ef4444; 
+            border-style: dotted; 
+            border-width: 5px; 
+        }
+
+        .state-failed { 
+            background: #450a0a; 
+            border-color: #dc2626; 
+            color: white; 
+            animation: vibrate-error 0.1s infinite; 
+        }
+
+        .transition-all { transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1); }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen p-8">
+
+    <div class="max-w-4xl mx-auto">
+        <header class="mb-10">
+            <h1 class="text-3xl font-bold text-blue-400">Architectural FSM Simulator</h1>
+            <p class="text-slate-400">Modeling Request-Response Cycle via Visual Cues</p>
+        </header>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
+            <div class="flex flex-col items-center justify-center p-10 bg-slate-800 rounded-xl border border-slate-700">
+                <div id="queue-node" class="queue-node state-idle transition-all w-64 h-40 rounded-lg border-2 flex flex-col items-center justify-center shadow-lg">
+                    <span id="state-label" class="font-mono font-bold text-lg uppercase tracking-widest text-slate-800">IDLE</span>
+                    <div id="metrics-display" class="text-xs mt-2 opacity-60 text-center text-slate-900">
+                        Ingress: 0 MPS | Depth: 0
+                    </div>
+                </div>
+                <p class="mt-6 text-sm text-slate-500 font-mono">Component ID: core-order-broker-001</p>
+            </div>
+
+            <div class="space-y-4">
+                <h3 class="text-lg font-semibold border-b border-slate-700 pb-2">Simulate Scenarios</h3>
+                <div class="grid grid-cols-2 gap-2">
+                    <button onclick="triggerScenario('IDLE')" class="bg-slate-700 hover:bg-slate-600 p-3 rounded text-sm transition">Reset to Idle</button>
+                    <button onclick="triggerScenario('INGESTING')" class="bg-green-700 hover:bg-green-600 p-3 rounded text-sm transition">Normal Ingress</button>
+                    <button onclick="triggerScenario('PROCESSING')" class="bg-blue-700 hover:bg-blue-600 p-3 rounded text-sm transition">Processing Work</button>
+                    <button onclick="triggerScenario('CONGESTED')" class="bg-orange-700 hover:bg-orange-600 p-3 rounded text-sm transition">Retry Storm</button>
+                    <button onclick="triggerScenario('CIRCUIT_BROKEN')" class="bg-red-700 hover:bg-red-600 p-3 rounded text-sm transition">Downstream Failure</button>
+                    <button onclick="triggerScenario('FAILED')" class="bg-red-900 hover:bg-red-800 p-3 rounded text-sm transition">Poison Pill (DLQ)</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-12 bg-black rounded-lg p-6 border border-slate-800">
+            <h3 class="text-sm font-mono text-blue-400 mb-4">// Live FSM Data Stream</h3>
+            <pre id="json-preview" class="text-xs text-green-500 overflow-x-auto"></pre>
+        </div>
+    </div>
+
+    <script>
+        // Data derived from our exhaustive JSON
+        const systemState = {
+            currentState: "IDLE",
+            metrics: {
+                IngressRate_MPS: 0,
+                QueueDepth_Count: 0,
+                DeadLetterRate_Percent: 0
+            }
+        };
+
+        const node = document.getElementById('queue-node');
+        const label = document.getElementById('state-label');
+        const metricsUI = document.getElementById('metrics-display');
+        const jsonPreview = document.getElementById('json-preview');
+
+        function triggerScenario(state) {
+            systemState.currentState = state;
+            
+            // Simulate Metric Changes based on State
+            switch(state) {
+                case 'IDLE': 
+                    systemState.metrics = { IngressRate_MPS: 0, QueueDepth_Count: 0, DeadLetterRate_Percent: 0 };
+                    break;
+                case 'INGESTING':
+                    systemState.metrics = { IngressRate_MPS: 450, QueueDepth_Count: 1200, DeadLetterRate_Percent: 0 };
+                    break;
+                case 'PROCESSING':
+                    systemState.metrics = { IngressRate_MPS: 1200, QueueDepth_Count: 4500, DeadLetterRate_Percent: 0 };
+                    break;
+                case 'CONGESTED':
+                    systemState.metrics = { IngressRate_MPS: 8500, QueueDepth_Count: 850000, DeadLetterRate_Percent: 2 };
+                    break;
+                case 'CIRCUIT_BROKEN':
+                    systemState.metrics = { IngressRate_MPS: 0, QueueDepth_Count: 900000, DeadLetterRate_Percent: 15 };
+                    break;
+                case 'FAILED':
+                    systemState.metrics = { IngressRate_MPS: 0, QueueDepth_Count: 1000000, DeadLetterRate_Percent: 100 };
+                    break;
+            }
+
+            updateUI();
+        }
+
+        function updateUI() {
+            // Remove all possible state classes
+            node.className = "queue-node transition-all w-64 h-40 rounded-lg border-2 flex flex-col items-center justify-center shadow-lg";
+            
+            // Add current state class
+            const stateClass = `state-${systemState.currentState.toLowerCase()}`;
+            node.classList.add(stateClass);
+            
+            // Update Text
+            label.innerText = systemState.currentState;
+            label.className = `font-mono font-bold text-lg uppercase tracking-widest ${systemState.currentState === 'FAILED' ? 'text-white' : 'text-slate-800'}`;
+            
+            metricsUI.innerText = `Ingress: ${systemState.metrics.IngressRate_MPS} MPS | Depth: ${systemState.metrics.QueueDepth_Count}`;
+            metricsUI.className = `text-xs mt-2 opacity-60 text-center ${systemState.currentState === 'FAILED' ? 'text-slate-200' : 'text-slate-900'}`;
+
+            // Update JSON Preview
+            jsonPreview.innerText = JSON.stringify(systemState, null, 2);
+        }
+
+        // Init
+        updateUI();
+    </script>
+</body>
+</html>

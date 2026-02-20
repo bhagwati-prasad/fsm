@@ -1,0 +1,99 @@
+{
+  "version": "1.0.0",
+  "component_id": "enterprise-broker-core-001",
+  "component_type": "STATEFUL_DISTRIBUTED_QUEUE",
+  "identity": {
+    "provider": "HYBRID_CLOUD_EMULATED",
+    "arn": "arn:system:queue:order-processing-01",
+    "region": "us-east-1",
+    "tags": { "environment": "production", "tier": "critical", "compliance": "pci-dss" }
+  },
+  "lifecycle_management": {
+    "fsm_logic": {
+      "initial_state": "IDLE",
+      "states": {
+        "IDLE": { "description": "Awaiting ingress, low resource consumption." },
+        "INGESTING": { "description": "Active write operations and idempotency validation." },
+        "PROCESSING": { "description": "Messages leased to consumers; awaiting ACK/NACK." },
+        "CONGESTED": { "description": "Backpressure active; Ingress > Egress." },
+        "CIRCUIT_BROKEN": { "description": "Downstream failure detected; Egress halted." },
+        "RECOVERING": { "description": "Testing downstream health with throttled throughput." },
+        "FAILED": { "description": "Systemic failure or storage exhaustion." }
+      },
+      "transitions": [
+        { "from": "IDLE", "event": "RECEIVE_MSG", "to": "INGESTING", "action": "PERSIST_TO_STORAGE" },
+        { "from": "INGESTING", "event": "VALIDATE_IDEMPOTENCY", "to": "PROCESSING", "condition": "IS_UNIQUE" },
+        { "from": "INGESTING", "event": "DUPLICATE_DETECTED", "to": "IDLE", "action": "DISCARD" },
+        { "from": "PROCESSING", "event": "ACK", "to": "IDLE", "action": "DELETE_MSG" },
+        { "from": "PROCESSING", "event": "TIMEOUT", "to": "INGESTING", "action": "INCREMENT_RETRY_COUNT" },
+        { "from": "INGESTING", "event": "MAX_RETRIES_REACHED", "to": "FAILED", "action": "MOVE_TO_SHADOW_DLQ" },
+        { "from": "ANY", "event": "BACKPRESSURE_THRESHOLD_HIT", "to": "CONGESTED" },
+        { "from": "CONGESTED", "event": "ERROR_RATE_EXCEEDED", "to": "CIRCUIT_BROKEN" },
+        { "from": "CIRCUIT_BROKEN", "event": "COOLDOWN_EXPIRED", "to": "RECOVERING" }
+      ]
+    }
+  },
+  "core_properties": {
+    "storage": {
+      "persistence": "NVMe_BACKED_REPLICATED",
+      "replication_factor": 3,
+      "sharding": { "enabled": true, "count": 16, "strategy": "HASH_PARTITION" },
+      "max_message_size_kb": 256,
+      "retention_period_seconds": 1209600
+    },
+    "reliability": {
+      "idempotency": {
+        "enabled": true,
+        "key_path": "header.idempotency_token",
+        "storage": "REDIS_CLUSTER",
+        "ttl_seconds": 86400
+      },
+      "retry_strategy": {
+        "type": "EXPONENTIAL_BACKOFF",
+        "initial_interval_ms": 1000,
+        "multiplier": 2.0,
+        "max_attempts": 5,
+        "jitter": 0.1
+      },
+      "dead_letter_queue": {
+        "id": "dlq-shadow-001",
+        "redrive_policy": "MANUAL_REVIEW",
+        "auto_replay": false,
+        "alert_on_ingress": true
+      }
+    }
+  },
+  "ops_monitoring": {
+    "metrics_registry": {
+      "throughput": ["IngressRate_MPS", "EgressRate_MPS", "DeadLetterRate_MPS"],
+      "latency": ["MeanProcessingTime_MS", "TimeToFirstByte_MS"],
+      "utilization": ["QueueDepth_Count", "DiskUtilization_Percent", "HotShard_Count"]
+    },
+    "thresholds": {
+      "critical_lag_seconds": 300,
+      "error_budget_percentage": 0.05,
+      "backpressure_ingress_limit": 5000
+    }
+  },
+  "visual_mapping": {
+    "css_state_library": {
+      "IDLE": { "bg": "#f8fafc", "border": "#cbd5e1", "opacity": 1.0, "icon": "sleep" },
+      "INGESTING": { "bg": "#f0fdf4", "border": "#22c55e", "animation": "shimmer-green" },
+      "PROCESSING": { "bg": "#dbeafe", "border": "#2563eb", "glow": "0 0 12px #60a5fa" },
+      "CONGESTED": { "bg": "#fff7ed", "border": "#f97316", "animation": "pulse-warning" },
+      "CIRCUIT_BROKEN": { "bg": "#fef2f2", "border": "#ef4444", "stroke_width": "5px" },
+      "FAILED": { "bg": "#450a0a", "border": "#dc2626", "text": "#ffffff" }
+    },
+    "dynamic_cues": {
+      "stroke_width": "calc(2px + log10(IngressRate + 1) * 2)",
+      "animation_duration": "clamp(0.2s, 10s / (EgressRate / 10 + 1), 5s)",
+      "box_shadow_spread": "min(25px, (QueueDepth / 1000000) * 50px)",
+      "line_style": "if(CircuitBroken, 'dotted', 'solid')"
+    }
+  },
+  "security_context": {
+    "encryption": "AES_256_GCM",
+    "access_control": "IAM_ROLE_BASED",
+    "network_isolation": "VPC_PRIVATE_LINK"
+  }
+}

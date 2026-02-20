@@ -1,0 +1,129 @@
+/* Base Component Styles */
+.queue-node {
+  width: 200px;
+  height: 120px;
+  border-radius: 8px;
+  border: 2px solid #cbd5e1;
+  background: #f8fafc;
+  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-family: sans-serif;
+  position: relative;
+  overflow: hidden;
+}
+
+/* IDLE: Default static state */
+.state-idle {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  opacity: 0.8;
+}
+
+/* INGESTING: Green tint with shimmer effect */
+.state-ingesting {
+  background: linear-gradient(90deg, #f0fdf4 25%, #dcfce7 50%, #f0fdf4 75%);
+  background-size: 200% 100%;
+  border-color: #22c55e;
+  animation: shimmer-ingest 2s infinite linear;
+}
+
+/* PROCESSING: Blue tint with a breathing glow */
+.state-processing {
+  background: #dbeafe;
+  border-color: #2563eb;
+  animation: pulse-activity 1.5s infinite ease-in-out;
+}
+
+/* CONGESTED: Orange tint with warning pulse */
+.state-congested {
+  background: #fff7ed;
+  border-color: #f97316;
+  border-width: 3px;
+  animation: pulse-warning 1s infinite ease-in-out;
+}
+
+/* CIRCUIT_BROKEN: Red tint with dotted border */
+.state-circuit-broken {
+  background: #fef2f2;
+  border-color: #ef4444;
+  border-style: dotted;
+  border-width: 4px;
+}
+
+/* RECOVERING: Blue tint with dashed border */
+.state-recovering {
+  background: #f0f9ff;
+  border-color: #0ea5e9;
+  border-style: dashed;
+}
+
+/* FAILED: Dark red with vibration */
+.state-failed {
+  background: #450a0a;
+  border-color: #dc2626;
+  color: white;
+  animation: vibrate-error 0.2s infinite;
+}
+
+.flow-line {
+  fill: none;
+  stroke: #94a3b8;
+  stroke-width: 2;
+  stroke-dasharray: 5, 5;
+}
+
+/* Active flow for healthy throughput */
+.flow-active {
+  stroke: #22c55e;
+  animation: line-flow 0.5s infinite linear;
+}
+
+/* Degraded flow for slow consumers or backpressure */
+.flow-degraded {
+  stroke: #f59e0b;
+  stroke-width: 4;
+  animation: line-flow 2s infinite linear;
+}
+
+/* Blocked flow */
+.flow-blocked {
+  stroke: #ef4444;
+  stroke-dasharray: none;
+}
+
+/* Pulse for processing activity */
+@keyframes pulse-activity {
+  0% { box-shadow: 0 0 0px rgba(37, 99, 235, 0.4); }
+  50% { box-shadow: 0 0 15px rgba(37, 99, 235, 0.7); }
+  100% { box-shadow: 0 0 0px rgba(37, 99, 235, 0.4); }
+}
+
+/* Shimmer for data ingestion */
+@keyframes shimmer-ingest {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+/* Warning pulse for congestion */
+@keyframes pulse-warning {
+  0% { transform: scale(1); border-color: #f97316; }
+  50% { transform: scale(1.02); border-color: #fb923c; }
+  100% { transform: scale(1); border-color: #f97316; }
+}
+
+/* Critical vibration for circuit broken/failure */
+@keyframes vibrate-error {
+  0% { transform: translate(0); }
+  25% { transform: translate(1px, 1px); }
+  50% { transform: translate(-1px, -1px); }
+  75% { transform: translate(1px, -1px); }
+  100% { transform: translate(0); }
+}
+
+/* Flow animation for connection lines */
+@keyframes line-flow {
+  to { stroke-dashoffset: -20; }
+}
