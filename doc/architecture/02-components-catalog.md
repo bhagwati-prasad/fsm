@@ -30,13 +30,13 @@ Every component MUST conform to this structure:
   "category": "software|cloud|infrastructure",
   "fsm": {
     "initialState": "IDLE",
-    "states": [
-      "IDLE",
-      "PROCESSING",
-      "FULL",
-      "FAILED",
-      "RECOVERING"
-    ],
+    "states": {
+      "IDLE": { "description": "Component is idle, awaiting input" },
+      "PROCESSING": { "description": "Component is actively processing work" },
+      "FULL": { "description": "Component has reached maximum capacity" },
+      "FAILED": { "description": "Component has encountered a failure condition" },
+      "RECOVERING": { "description": "Component is recovering from a failed state" }
+    },
     "transitions": [
       {
         "from": "IDLE",
@@ -107,7 +107,30 @@ Every component MUST conform to this structure:
 }
 ```
 
-### 2.2 Base Component Class (JavaScript)
+### 2.2 FSM State Definition Requirements
+
+All FSM states **MUST be defined as an object with state names as keys**, where each state includes a `description` field. This structure enables efficient state lookups and operations:
+
+```json
+"states": {
+  "STATE_NAME": { "description": "Clear explanation of what this state represents" }
+}
+```
+
+**State Description Guidelines:**
+- **Length**: 5-15 words, concise and actionable
+- **Content**: Explain what the component is doing or waiting for in this state
+- **Clarity**: Use simple language that developers and domain experts can understand
+- **Context**: Include operational implications (e.g., "low resource consumption", "resources exhausted")
+
+**Examples:**
+- ✅ `"IDLE": { "description": "Awaiting ingress, low resource consumption." }`
+- ✅ `"INGESTING": { "description": "Active write operations and idempotency validation." }`
+- ✅ `"CIRCUIT_BROKEN": { "description": "Downstream failure detected; Egress halted." }`
+- ❌ `"IDLE": {}` (missing description)
+- ❌ Very long descriptions that exceed 15 words
+
+### 2.3 Base Component Class (JavaScript)
 
 ```javascript
 // BaseComponent.js - Abstract base
@@ -235,7 +258,12 @@ class BaseComponent {
   "category": "software",
   "fsm": {
     "initialState": "IDLE",
-    "states": ["IDLE", "PROCESSING", "FULL", "FAILED"],
+    "states": {
+      "IDLE": { "description": "Queue is idle, ready to receive messages" },
+      "PROCESSING": { "description": "Messages are being processed and sent to consumers" },
+      "FULL": { "description": "Queue has reached maximum capacity" },
+      "FAILED": { "description": "Queue has encountered a failure condition" }
+    },
     "transitions": [
       {
         "from": "IDLE",

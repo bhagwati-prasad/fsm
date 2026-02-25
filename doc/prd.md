@@ -140,8 +140,7 @@ Every component must contain:
 
 * `urn`
 * `type`
-* `fsm`
-* `states`
+* `fsm` (which contains `initialState`, `states`, and `transitions`)
 * `config`
 * `ports`
 * `visualCues`

@@ -58,57 +58,69 @@ statecraft/
 │       ├── Seeding.js             # Deterministic RNG
 │       └── Distributions.js       # Constant, Normal, Exponential, Poisson, Uniform
 │
-├── library/                       # Preconfigured component definitions
+├── library/                       # Preconfigured component definitions (per-component folders)
 │   ├── cloud/
 │   │   ├── aws/
-│   │   │   ├── Queue.json
-│   │   │   ├── SNS.json
-│   │   │   ├── SQS.json
-│   │   │   ├── Lambda.json
-│   │   │   ├── EC2.json
-│   │   │   ├── Kinesis.json
+│   │   │   ├── Queue/
+│   │   │   │   ├── Queue.json
+│   │   │   │   ├── Queue.js              # Optional
+│   │   │   │   ├── queue.md              # Optional
+│   │   │   │   └── queue-example.js      # Optional
+│   │   │   ├── SNS/
+│   │   │   │   ├── SNS.json
+│   │   │   │   ├── SNS.js
+│   │   │   │   ├── sns.md
+│   │   │   │   └── sns-example.js
+│   │   │   ├── SQS/
+│   │   │   │   ├── SQS.json
+│   │   │   │   ├── SQS.js
+│   │   │   │   ├── sqs.md
+│   │   │   │   └── sqs-example.js
+│   │   │   ├── Lambda/
+│   │   │   │   ├── Lambda.json
+│   │   │   │   ├── Lambda.js
+│   │   │   │   ├── lambda.md
+│   │   │   │   └── lambda-example.js
 │   │   │   └── ...
 │   │   ├── gcp/
-│   │   │   ├── PubSub.json
-│   │   │   ├── Dataflow.json
-│   │   │   ├── CloudRun.json
+│   │   │   ├── PubSub/
+│   │   │   │   ├── PubSub.json
+│   │   │   │   ├── PubSub.js
+│   │   │   │   ├── pubsub.md
+│   │   │   │   └── pubsub-example.js
+│   │   │   ├── Dataflow/
+│   │   │   │   ├── Dataflow.json
+│   │   │   │   ├── Dataflow.js
+│   │   │   │   ├── dataflow.md
+│   │   │   │   └── dataflow-example.js
 │   │   │   └── ...
 │   │   └── azure/
-│   │       ├── ServiceBus.json
-│   │       ├── EventGrid.json
-│   │       ├── ContainerInstances.json
+│   │       ├── ServiceBus/
+│   │       │   ├── ServiceBus.json
+│   │       │   ├── ServiceBus.js
+│   │       │   ├── servicebus.md
+│   │       │   └── servicebus-example.js
 │   │       └── ...
 │   │
 │   ├── software/
-│   │   ├── Queue.json
-│   │   ├── PubSub.json
-│   │   ├── Service.json
-│   │   ├── Worker.json
-│   │   ├── Cache.json
-│   │   ├── Database.json
-│   │   ├── CircuitBreaker.json
-│   │   ├── RateLimiter.json
-│   │   ├── LoadBalancer.json
-│   │   ├── APIGateway.json
-│   │   ├── EventBus.json
-│   │   └── Router.json
+│   │   ├── Queue/
+│   │   │   ├── Queue.json
+│   │   │   ├── Queue.js
+│   │   │   ├── queue.md
+│   │   │   └── queue-example.js
+│   │   ├── PubSub/
+│   │   │   ├── PubSub.json
+│   │   │   ├── PubSub.js
+│   │   │   ├── pubsub.md
+│   │   │   └── pubsub-example.js
+│   │   └── ...
 │   │
 │   ├── infrastructure/
-│   │   ├── Container.json
-│   │   ├── KubernetesPod.json
-│   │   ├── VM.json
-│   │   ├── Firewall.json
-│   │   ├── NAT.json
-│   │   ├── Proxy.json
-│   │   └── LoadBalancer.json
-│   │
-│   ├── scripts/                   # Executable logic for components
-│   │   ├── Queue.js
-│   │   ├── PubSub.js
-│   │   ├── Service.js
-│   │   ├── CircuitBreaker.js
-│   │   ├── RateLimiter.js
-│   │   ├── LoadBalancer.js
+│   │   ├── Container/
+│   │   │   ├── Container.json
+│   │   │   ├── Container.js
+│   │   │   ├── container.md
+│   │   │   └── container-example.js
 │   │   └── ...
 │   │
 │   ├── icons/                     # SVG icons library

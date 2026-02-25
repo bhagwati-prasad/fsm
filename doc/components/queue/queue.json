@@ -1,99 +1,425 @@
 {
+  "urn": "urn:component:system:queue:enterprise-broker-001",
+  "name": "Enterprise Message Queue",
+  "type": "Queue",
+  "category": "software",
+  "description": "High-throughput, fault-tolerant FIFO message queue with idempotency, circuit breaking, and backpressure management",
   "version": "1.0.0",
-  "component_id": "enterprise-broker-core-001",
-  "component_type": "STATEFUL_DISTRIBUTED_QUEUE",
-  "identity": {
-    "provider": "HYBRID_CLOUD_EMULATED",
-    "arn": "arn:system:queue:order-processing-01",
-    "region": "us-east-1",
-    "tags": { "environment": "production", "tier": "critical", "compliance": "pci-dss" }
-  },
-  "lifecycle_management": {
-    "fsm_logic": {
-      "initial_state": "IDLE",
-      "states": {
-        "IDLE": { "description": "Awaiting ingress, low resource consumption." },
-        "INGESTING": { "description": "Active write operations and idempotency validation." },
-        "PROCESSING": { "description": "Messages leased to consumers; awaiting ACK/NACK." },
-        "CONGESTED": { "description": "Backpressure active; Ingress > Egress." },
-        "CIRCUIT_BROKEN": { "description": "Downstream failure detected; Egress halted." },
-        "RECOVERING": { "description": "Testing downstream health with throttled throughput." },
-        "FAILED": { "description": "Systemic failure or storage exhaustion." }
+  "fsm": {
+    "initialState": "IDLE",
+    "states": {
+      "IDLE": { "description": "Awaiting ingress, low resource consumption." },
+      "INGESTING": { "description": "Active write operations and idempotency validation." },
+      "PROCESSING": { "description": "Messages leased to consumers; awaiting ACK/NACK." },
+      "CONGESTED": { "description": "Backpressure active; Ingress > Egress." },
+      "CIRCUIT_BROKEN": { "description": "Downstream failure detected; Egress halted." },
+      "RECOVERING": { "description": "Testing downstream health with throttled throughput." },
+      "FAILED": { "description": "Systemic failure or storage exhaustion." }
+    },
+    "transitions": [
+      {
+        "from": "IDLE",
+        "to": "INGESTING",
+        "trigger": "MESSAGE_RECEIVED",
+        "guard": "capacity < maxCapacity",
+        "action": "persistToStorage()",
+        "description": "Message arrival triggers persistence"
       },
-      "transitions": [
-        { "from": "IDLE", "event": "RECEIVE_MSG", "to": "INGESTING", "action": "PERSIST_TO_STORAGE" },
-        { "from": "INGESTING", "event": "VALIDATE_IDEMPOTENCY", "to": "PROCESSING", "condition": "IS_UNIQUE" },
-        { "from": "INGESTING", "event": "DUPLICATE_DETECTED", "to": "IDLE", "action": "DISCARD" },
-        { "from": "PROCESSING", "event": "ACK", "to": "IDLE", "action": "DELETE_MSG" },
-        { "from": "PROCESSING", "event": "TIMEOUT", "to": "INGESTING", "action": "INCREMENT_RETRY_COUNT" },
-        { "from": "INGESTING", "event": "MAX_RETRIES_REACHED", "to": "FAILED", "action": "MOVE_TO_SHADOW_DLQ" },
-        { "from": "ANY", "event": "BACKPRESSURE_THRESHOLD_HIT", "to": "CONGESTED" },
-        { "from": "CONGESTED", "event": "ERROR_RATE_EXCEEDED", "to": "CIRCUIT_BROKEN" },
-        { "from": "CIRCUIT_BROKEN", "event": "COOLDOWN_EXPIRED", "to": "RECOVERING" }
-      ]
-    }
+      {
+        "from": "INGESTING",
+        "to": "PROCESSING",
+        "trigger": "IDEMPOTENCY_VALIDATED",
+        "guard": "isUnique(idempotencyToken)",
+        "action": "leaseToConsumer()",
+        "description": "Unique message moves to processing"
+      },
+      {
+        "from": "INGESTING",
+        "to": "IDLE",
+        "trigger": "DUPLICATE_DETECTED",
+        "action": "discardDuplicate()",
+        "description": "Duplicate message discarded"
+      },
+      {
+        "from": "PROCESSING",
+        "to": "IDLE",
+        "trigger": "MESSAGE_ACKNOWLEDGED",
+        "action": "deleteMessage()",
+        "description": "Consumer ACK deletes message"
+      },
+      {
+        "from": "PROCESSING",
+        "to": "INGESTING",
+        "trigger": "LEASE_TIMEOUT",
+        "action": "incrementRetryCount()",
+        "description": "Lease timeout triggers retry"
+      },
+      {
+        "from": "INGESTING",
+        "to": "FAILED",
+        "trigger": "MAX_RETRIES_EXCEEDED",
+        "guard": "retryCount >= maxRetries",
+        "action": "moveToDeadLetterQueue()",
+        "description": "Max retries exceeded, message moved to DLQ"
+      },
+      {
+        "from": "*",
+        "to": "CONGESTED",
+        "trigger": "BACKPRESSURE_THRESHOLD_HIT",
+        "guard": "ingressRate > egressRate * 1.5",
+        "action": "activateBackpressure()",
+        "description": "Ingress exceeds egress capacity"
+      },
+      {
+        "from": "CONGESTED",
+        "to": "CIRCUIT_BROKEN",
+        "trigger": "ERROR_RATE_EXCEEDED",
+        "guard": "errorRate > errorBudgetThreshold",
+        "action": "haltEgress()",
+        "description": "High error rate triggers circuit break"
+      },
+      {
+        "from": "CIRCUIT_BROKEN",
+        "to": "RECOVERING",
+        "trigger": "COOLDOWN_EXPIRED",
+        "action": "startHealthCheck()",
+        "description": "Cooldown period expired, test recovery"
+      },
+      {
+        "from": "RECOVERING",
+        "to": "IDLE",
+        "trigger": "RECOVERY_SUCCESS",
+        "guard": "healthCheckPasses()",
+        "action": "resumeOperations()",
+        "description": "Health check passed, resume normal operation"
+      },
+      {
+        "from": "RECOVERING",
+        "to": "CIRCUIT_BROKEN",
+        "trigger": "RECOVERY_FAILED",
+        "action": "resetCooldown()",
+        "description": "Health check failed, restart cooldown"
+      },
+      {
+        "from": "CONGESTED",
+        "to": "IDLE",
+        "trigger": "CAPACITY_RESTORED",
+        "guard": "queueDepth < maxCapacity * 0.8",
+        "action": "deactivateBackpressure()",
+        "description": "Queue capacity restored to normal"
+      },
+      {
+        "from": "PROCESSING",
+        "to": "FAILED",
+        "trigger": "SOJOURN_TIME_EXCEEDED",
+        "guard": "(currentTime - ingressTimestamp) > maxSojournSeconds",
+        "action": "recordSLAViolation(); moveToDeadLetterQueue()",
+        "description": "Message age exceeded SLA threshold"
+      },
+      {
+        "from": "INGESTING",
+        "to": "FAILED",
+        "trigger": "RETENTION_TTL_EXPIRED",
+        "guard": "(currentTime - ingressTimestamp) > retentionPeriodSeconds",
+        "action": "expireMessage(); moveToDeadLetterQueue()",
+        "description": "Message retention TTL exceeded"
+      }
+    ]
   },
-  "core_properties": {
+  "timingModel": {
+    "description": "Time-duration tracking between ingress and egress",
+    "messageProperties": {
+      "ingressTimestamp": {
+        "type": "timestamp",
+        "description": "Unix epoch (ms) when message enters INGESTING state",
+        "recordedOn": "INGESTING"
+      },
+      "processingStartTime": {
+        "type": "timestamp",
+        "description": "Unix epoch (ms) when message transitions to PROCESSING state",
+        "recordedOn": "PROCESSING"
+      },
+      "egressTimestamp": {
+        "type": "timestamp",
+        "description": "Unix epoch (ms) when message is acknowledged/deleted",
+        "recordedOn": "MESSAGE_ACKNOWLEDGED"
+      }
+    },
+    "calculatedMetrics": {
+      "queueWaitTime": {
+        "formula": "processingStartTime - ingressTimestamp",
+        "unit": "milliseconds",
+        "description": "Time message spent awaiting lease (INGESTING to PROCESSING)"
+      },
+      "processingTime": {
+        "formula": "egressTimestamp - processingStartTime",
+        "unit": "milliseconds",
+        "description": "Time message spent with consumer (PROCESSING to ACKNOWLEDGED)"
+      },
+      "sojournsTime": {
+        "formula": "egressTimestamp - ingressTimestamp",
+        "unit": "milliseconds",
+        "description": "Total end-to-end time in queue (ingress to egress)"
+      }
+    },
+    "slaThresholds": {
+      "maxSojournSeconds": 300,
+      "warningThresholdPercent": 80,
+      "criticalThresholdPercent": 95
+    },
+    "retentionPolicy": {
+      "maxMessageAgeSeconds": 1209600,
+      "autoExpireUnprocessed": true,
+      "expireAction": "moveToDeadLetterQueue"
+    },
+    "timeBasedStateTransitions": [
+      {
+        "trigger": "SOJOURN_TIME_EXCEEDED",
+        "condition": "sojournsTime > maxSojournSeconds * 1000",
+        "targetState": "FAILED",
+        "severity": "CRITICAL"
+      },
+      {
+        "trigger": "RETENTION_TTL_EXPIRED",
+        "condition": "(currentTime - ingressTimestamp) > maxMessageAgeSeconds * 1000",
+        "targetState": "FAILED",
+        "severity": "WARNING"
+      },
+      {
+        "trigger": "PROCESSING_TIMEOUT",
+        "condition": "(currentTime - processingStartTime) > leaseTimeoutSeconds * 1000",
+        "targetState": "INGESTING",
+        "severity": "INFO"
+      }
+    ]
+  },
+  "config": {
+    "displayName": "Enterprise Message Queue",
+    "description": "Distributed, fault-tolerant message queue for order processing and event streaming",
+    "capacity": 10000000,
+    "maxMessageSizeKb": 256,
+    "maxIngressRate": {
+      "type": "constant",
+      "params": { "value": 5000 }
+    },
+    "maxEgressRate": {
+      "type": "constant",
+      "params": { "value": 4000 }
+    },
+    "failureProbability": 0.001,
     "storage": {
       "persistence": "NVMe_BACKED_REPLICATED",
-      "replication_factor": 3,
-      "sharding": { "enabled": true, "count": 16, "strategy": "HASH_PARTITION" },
-      "max_message_size_kb": 256,
-      "retention_period_seconds": 1209600
+      "replicationFactor": 3,
+      "sharding": {
+        "enabled": true,
+        "count": 16,
+        "strategy": "HASH_PARTITION"
+      },
+      "retentionPeriodSeconds": 1209600
     },
     "reliability": {
       "idempotency": {
         "enabled": true,
-        "key_path": "header.idempotency_token",
+        "keyPath": "header.idempotencyToken",
         "storage": "REDIS_CLUSTER",
-        "ttl_seconds": 86400
+        "ttlSeconds": 86400
       },
-      "retry_strategy": {
-        "type": "EXPONENTIAL_BACKOFF",
-        "initial_interval_ms": 1000,
+      "timing": {
+        "leaseTimeoutSeconds": 30,
+        "maxSojournSeconds": 300,
+        "visibilityTimeoutSeconds": 30
+      },
+      "retryPolicy": "exponential-backoff",
+      "maxRetries": 5,
+      "retryConfig": {
+        "initialIntervalMs": 1000,
         "multiplier": 2.0,
-        "max_attempts": 5,
+        "maxIntervalMs": 32000,
         "jitter": 0.1
       },
-      "dead_letter_queue": {
+      "deadLetterQueue": {
         "id": "dlq-shadow-001",
-        "redrive_policy": "MANUAL_REVIEW",
-        "auto_replay": false,
-        "alert_on_ingress": true
+        "redrivePolicylicy": "MANUAL_REVIEW",
+        "autoReplay": false,
+        "alertOnIngress": true
       }
+    },
+    "circuitBreaker": {
+      "errorBudgetPercentage": 0.05,
+      "errorRateThreshold": 0.05,
+      "cooldownPeriodSeconds": 60,
+      "recoveryThrottleFactor": 0.1
+    },
+    "backpressure": {
+      "ingressLimitMps": 5000,
+      "thresholdRatio": 1.5
+    },
+    "monitoring": {
+      "criticalLagSeconds": 300,
+      "samplingStrategy": "event-driven"
+    },
+    "security": {
+      "encryption": "AES_256_GCM",
+      "accessControl": "IAM_ROLE_BASED",
+      "networkIsolation": "VPC_PRIVATE_LINK"
+    },
+    "metadata": {
+      "environment": "production",
+      "tier": "critical",
+      "compliance": "pci-dss",
+      "region": "us-east-1"
     }
   },
-  "ops_monitoring": {
-    "metrics_registry": {
-      "throughput": ["IngressRate_MPS", "EgressRate_MPS", "DeadLetterRate_MPS"],
-      "latency": ["MeanProcessingTime_MS", "TimeToFirstByte_MS"],
-      "utilization": ["QueueDepth_Count", "DiskUtilization_Percent", "HotShard_Count"]
+  "ports": [
+    {
+      "name": "input",
+      "direction": "ingress",
+      "capacity": 10000000,
+      "dataType": "message",
+      "description": "Incoming message stream"
+    },
+    {
+      "name": "output",
+      "direction": "egress",
+      "capacity": 8000000,
+      "dataType": "message",
+      "description": "Leased message stream to consumers"
+    },
+    {
+      "name": "deadLetterQueue",
+      "direction": "egress",
+      "capacity": 100000,
+      "dataType": "message",
+      "description": "Failed messages after max retries"
+    }
+  ],
+  "visualCues": {
+    "icon": "queue.svg",
+    "defaultColor": "#3498db",
+    "stateColors": {
+      "IDLE": "#3498db",
+      "INGESTING": "#27ae60",
+      "PROCESSING": "#2980b9",
+      "CONGESTED": "#f39c12",
+      "CIRCUIT_BROKEN": "#e74c3c",
+      "RECOVERING": "#9b59b6",
+      "FAILED": "#c0392b"
+    },
+    "stateStyles": {
+      "IDLE": {
+        "bg": "#f8fafc",
+        "border": "#cbd5e1",
+        "opacity": 1.0,
+        "icon": "sleep"
+      },
+      "INGESTING": {
+        "bg": "#f0fdf4",
+        "border": "#22c55e",
+        "animation": "shimmer-green"
+      },
+      "PROCESSING": {
+        "bg": "#dbeafe",
+        "border": "#2563eb",
+        "glow": "0 0 12px #60a5fa"
+      },
+      "CONGESTED": {
+        "bg": "#fff7ed",
+        "border": "#f97316",
+        "animation": "pulse-warning"
+      },
+      "CIRCUIT_BROKEN": {
+        "bg": "#fef2f2",
+        "border": "#ef4444",
+        "strokeWidth": "5px"
+      },
+      "RECOVERING": {
+        "bg": "#faf5ff",
+        "border": "#a855f7",
+        "animation": "pulse-recovery"
+      },
+      "FAILED": {
+        "bg": "#450a0a",
+        "border": "#dc2626",
+        "text": "#ffffff"
+      }
+    },
+    "animations": {
+      "IDLE": "none",
+      "INGESTING": "pulse 0.5s infinite",
+      "PROCESSING": "pulse 0.3s infinite",
+      "CONGESTED": "pulse 0.4s infinite",
+      "CIRCUIT_BROKEN": "blink 0.5s infinite",
+      "RECOVERING": "pulse 1s infinite",
+      "FAILED": "blink 0.3s infinite"
+    },
+    "dynamicCues": {
+      "strokeWidth": "calc(2px + log10(ingressRate + 1) * 2)",
+      "animationDuration": "clamp(0.2s, 10s / (egressRate / 10 + 1), 5s)",
+      "boxShadowSpread": "min(25px, (queueDepth / 1000000) * 50px)",
+      "lineStyle": "if(circuitBroken, 'dotted', 'solid')"
+    }
+  },
+  "metrics": {
+    "tracked": [
+      "ingressRate",
+      "egressRate",
+      "deadLetterRate",
+      "meanProcessingTime",
+      "timeToFirstByte",
+      "queueDepth",
+      "diskUtilization",
+      "hotShardCount",
+      "idempotentDeduplicationRate",
+      "retryRate",
+      "circuitBreakerTrips",
+      "errorRate",
+      "sojournsTime",
+      "queueWaitTime",
+      "processingTime",
+      "percentileSojournTime",
+      "slaViolationRate"
+    ],
+    "registry": {
+      "throughput": [
+        "IngressRate_MPS",
+        "EgressRate_MPS",
+        "DeadLetterRate_MPS"
+      ],
+      "latency": [
+        "MeanProcessingTime_MS",
+        "TimeToFirstByte_MS",
+        "EndToEndLatency_MS"
+      ],
+      "utilization": [
+        "QueueDepth_Count",
+        "DiskUtilization_Percent",
+        "HotShard_Count",
+        "MemoryUtilization_Percent"
+      ],
+      "reliability": [
+        "IdempotentDeduplicationRate",
+        "RetryRate",
+        "CircuitBreakerTrips",
+        "ErrorRate",
+        "FailureRate"
+      ],
+      "timing": [
+        "SojournTime_MS",
+        "QueueWaitTime_MS",
+        "ProcessingTime_MS",
+        "P50_SojournTime_MS",
+        "P95_SojournTime_MS",
+        "P99_SojournTime_MS",
+        "SLAViolationRate_Percent"
+      ]
     },
     "thresholds": {
-      "critical_lag_seconds": 300,
-      "error_budget_percentage": 0.05,
-      "backpressure_ingress_limit": 5000
-    }
-  },
-  "visual_mapping": {
-    "css_state_library": {
-      "IDLE": { "bg": "#f8fafc", "border": "#cbd5e1", "opacity": 1.0, "icon": "sleep" },
-      "INGESTING": { "bg": "#f0fdf4", "border": "#22c55e", "animation": "shimmer-green" },
-      "PROCESSING": { "bg": "#dbeafe", "border": "#2563eb", "glow": "0 0 12px #60a5fa" },
-      "CONGESTED": { "bg": "#fff7ed", "border": "#f97316", "animation": "pulse-warning" },
-      "CIRCUIT_BROKEN": { "bg": "#fef2f2", "border": "#ef4444", "stroke_width": "5px" },
-      "FAILED": { "bg": "#450a0a", "border": "#dc2626", "text": "#ffffff" }
+      "criticalLagSeconds": 300,
+      "errorBudgetPercentage": 5.0,
+      "backpressureIngressLimit": 5000,
+      "errorRateThreshold": 5.0
     },
-    "dynamic_cues": {
-      "stroke_width": "calc(2px + log10(IngressRate + 1) * 2)",
-      "animation_duration": "clamp(0.2s, 10s / (EgressRate / 10 + 1), 5s)",
-      "box_shadow_spread": "min(25px, (QueueDepth / 1000000) * 50px)",
-      "line_style": "if(CircuitBroken, 'dotted', 'solid')"
-    }
+    "sampling": "event-driven"
   },
-  "security_context": {
-    "encryption": "AES_256_GCM",
-    "access_control": "IAM_ROLE_BASED",
-    "network_isolation": "VPC_PRIVATE_LINK"
-  }
+  "scriptFile": "Queue.js"
 }

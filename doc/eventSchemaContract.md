@@ -15,7 +15,7 @@ This will be formal, versioned, and extensible.
 
 # 📘 StateCraft Event Schema Contract
 
-**Version: 1.0**
+**Version: 2.0**
 
 ---
 
@@ -58,18 +58,23 @@ All events MUST conform to this base structure.
   "required": [
     "eventId",
     "type",
+    "namespace",
     "category",
     "timestamp",
     "simulationTime",
+    "emitter",
     "source",
     "causationId",
     "correlationId",
-    "version"
+    "version",
+    "sequence",
+    "route",
+    "hop"
   ],
   "properties": {
     "version": {
       "type": "string",
-      "const": "1.0"
+      "const": "2.0"
     },
     "eventId": {
       "type": "string",
@@ -77,7 +82,11 @@ All events MUST conform to this base structure.
     },
     "type": {
       "type": "string",
-      "description": "Event name"
+      "description": "Namespaced event name (for example: queue.MESSAGE_ENQUEUED)"
+    },
+    "namespace": {
+      "type": "string",
+      "description": "Namespace used for routing (for example: queue, message, failure)"
     },
     "category": {
       "enum": [
@@ -97,9 +106,13 @@ All events MUST conform to this base structure.
       "type": "number",
       "description": "Logical simulation time"
     },
+    "emitter": {
+      "type": "string",
+      "description": "URN of the original emitting component"
+    },
     "source": {
       "type": "string",
-      "description": "URN of emitting component"
+      "description": "URN of current component handling/emitting at this hop"
     },
     "target": {
       "type": ["string", "null"],
@@ -114,8 +127,21 @@ All events MUST conform to this base structure.
       "description": "Parent event ID"
     },
     "sequence": {
-      "type": "number",
+      "type": "integer",
       "description": "Monotonic sequence for deterministic ordering"
+    },
+    "route": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string"
+      },
+      "description": "Ordered list of component URNs the event has traversed"
+    },
+    "hop": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Zero-based index into route for the current handler"
     },
     "payload": {
       "type": "object"
@@ -126,6 +152,19 @@ All events MUST conform to this base structure.
   }
 }
 ```
+
+Namespace and routing rules:
+
+* `type` MUST be prefixed by `namespace` (for example: `queue.MESSAGE_ENQUEUED`)
+* `route[0]` MUST equal `emitter`
+* `source` MUST equal `route[hop]`
+
+Namespace registry:
+
+* Namespace prefixes MUST be lower-case, dot-free tokens (for example: `system`, `queue`, `message`)
+* Organization-owned namespaces MUST use reverse-DNS ownership (for example: `io.statecraft.queue`)
+* Shared namespaces are reserved: `system`, `component`, `message`, `failure`, `metric`, `user`
+* Custom components MUST use a unique, owned namespace prefix
 
 ---
 
@@ -138,12 +177,13 @@ To guarantee deterministic replay:
 * No external time references allowed
 * All randomness must be derived from simulation seed
 * Event emission must be pure given input event
+* Event routing must be recorded via `route` and `hop`
 
 ---
 
 # 5. Event Type Definitions
 
-Below are canonical event types.
+Below are canonical event types. Examples show full envelopes to make routing and bubbling explicit.
 
 ---
 
@@ -155,8 +195,20 @@ Below are canonical event types.
 
 ```json
 {
-  "type": "SIMULATION_STARTED",
+  "type": "system.SIMULATION_STARTED",
+  "namespace": "system",
   "category": "SYSTEM",
+  "eventId": "evt-0001",
+  "timestamp": 1700000000000,
+  "simulationTime": 0,
+  "sequence": 1,
+  "emitter": "urn:sim:controller",
+  "source": "urn:sim:controller",
+  "route": ["urn:sim:controller"],
+  "hop": 0,
+  "correlationId": "corr-0001",
+  "causationId": null,
+  "version": "2.0",
   "payload": {
     "mode": "stochastic",
     "seed": 42,
@@ -171,8 +223,20 @@ Below are canonical event types.
 
 ```json
 {
-  "type": "SIMULATION_COMPLETED",
+  "type": "system.SIMULATION_COMPLETED",
+  "namespace": "system",
   "category": "SYSTEM",
+  "eventId": "evt-12000",
+  "timestamp": 1700000060000,
+  "simulationTime": 60000,
+  "sequence": 12000,
+  "emitter": "urn:sim:controller",
+  "source": "urn:sim:controller",
+  "route": ["urn:sim:controller"],
+  "hop": 0,
+  "correlationId": "corr-0001",
+  "causationId": "evt-0001",
+  "version": "2.0",
   "payload": {
     "totalEvents": 12000,
     "duration": 60000
@@ -190,8 +254,20 @@ Below are canonical event types.
 
 ```json
 {
-  "type": "STATE_TRANSITION",
+  "type": "component.STATE_TRANSITION",
+  "namespace": "component",
   "category": "COMPONENT",
+  "eventId": "evt-0450",
+  "timestamp": 1700000001200,
+  "simulationTime": 1200,
+  "sequence": 450,
+  "emitter": "urn:pod:1",
+  "source": "urn:pod:1",
+  "route": ["urn:pod:1"],
+  "hop": 0,
+  "correlationId": "corr-0310",
+  "causationId": "evt-0449",
+  "version": "2.0",
   "payload": {
     "fromState": "IDLE",
     "toState": "PROCESSING",
@@ -206,8 +282,20 @@ Below are canonical event types.
 
 ```json
 {
-  "type": "CAPACITY_REACHED",
+  "type": "component.CAPACITY_REACHED",
+  "namespace": "component",
   "category": "COMPONENT",
+  "eventId": "evt-0451",
+  "timestamp": 1700000001300,
+  "simulationTime": 1300,
+  "sequence": 451,
+  "emitter": "urn:queue:2",
+  "source": "urn:queue:2",
+  "route": ["urn:queue:2"],
+  "hop": 0,
+  "correlationId": "corr-0310",
+  "causationId": "evt-0450",
+  "version": "2.0",
   "payload": {
     "capacity": 1000,
     "currentLoad": 1000
@@ -227,8 +315,20 @@ Used for request-response modeling.
 
 ```json
 {
-  "type": "REQUEST_CREATED",
+  "type": "message.REQUEST_CREATED",
+  "namespace": "message",
   "category": "MESSAGE",
+  "eventId": "evt-0301",
+  "timestamp": 1700000000100,
+  "simulationTime": 100,
+  "sequence": 301,
+  "emitter": "urn:client:1",
+  "source": "urn:client:1",
+  "route": ["urn:client:1"],
+  "hop": 0,
+  "correlationId": "corr-0310",
+  "causationId": null,
+  "version": "2.0",
   "payload": {
     "size": 512,
     "priority": 1
@@ -242,8 +342,20 @@ Used for request-response modeling.
 
 ```json
 {
-  "type": "MESSAGE_ENQUEUED",
+  "type": "message.MESSAGE_ENQUEUED",
+  "namespace": "message",
   "category": "MESSAGE",
+  "eventId": "evt-0310",
+  "timestamp": 1700000000200,
+  "simulationTime": 200,
+  "sequence": 310,
+  "emitter": "urn:queue:2",
+  "source": "urn:queue:2",
+  "route": ["urn:client:1", "urn:lb:1", "urn:queue:2"],
+  "hop": 2,
+  "correlationId": "corr-0310",
+  "causationId": "evt-0301",
+  "version": "2.0",
   "payload": {
     "queueDepth": 23
   }
@@ -256,8 +368,20 @@ Used for request-response modeling.
 
 ```json
 {
-  "type": "MESSAGE_PROCESSED",
+  "type": "message.MESSAGE_PROCESSED",
+  "namespace": "message",
   "category": "MESSAGE",
+  "eventId": "evt-0330",
+  "timestamp": 1700000000500,
+  "simulationTime": 500,
+  "sequence": 330,
+  "emitter": "urn:pod:1",
+  "source": "urn:pod:1",
+  "route": ["urn:client:1", "urn:lb:1", "urn:pod:1"],
+  "hop": 2,
+  "correlationId": "corr-0310",
+  "causationId": "evt-0310",
+  "version": "2.0",
   "payload": {
     "latency": 12.5
   }
@@ -274,8 +398,20 @@ Used for request-response modeling.
 
 ```json
 {
-  "type": "COMPONENT_FAILED",
+  "type": "failure.COMPONENT_FAILED",
+  "namespace": "failure",
   "category": "FAILURE",
+  "eventId": "evt-0700",
+  "timestamp": 1700000002000,
+  "simulationTime": 2000,
+  "sequence": 700,
+  "emitter": "urn:pod:1",
+  "source": "urn:pod:1",
+  "route": ["urn:pod:1"],
+  "hop": 0,
+  "correlationId": "corr-0700",
+  "causationId": "evt-0699",
+  "version": "2.0",
   "payload": {
     "reason": "InjectedFailure",
     "failureProbability": 0.02
@@ -289,8 +425,20 @@ Used for request-response modeling.
 
 ```json
 {
-  "type": "COMPONENT_RECOVERED",
+  "type": "failure.COMPONENT_RECOVERED",
+  "namespace": "failure",
   "category": "FAILURE",
+  "eventId": "evt-0710",
+  "timestamp": 1700000007000,
+  "simulationTime": 7000,
+  "sequence": 710,
+  "emitter": "urn:pod:1",
+  "source": "urn:pod:1",
+  "route": ["urn:pod:1"],
+  "hop": 0,
+  "correlationId": "corr-0700",
+  "causationId": "evt-0700",
+  "version": "2.0",
   "payload": {
     "recoveryTime": 5000
   }
@@ -309,8 +457,20 @@ Metrics are emitted optionally during simulation.
 
 ```json
 {
-  "type": "METRIC_EMITTED",
+  "type": "metric.METRIC_EMITTED",
+  "namespace": "metric",
   "category": "METRIC",
+  "eventId": "evt-0500",
+  "timestamp": 1700000001500,
+  "simulationTime": 1500,
+  "sequence": 500,
+  "emitter": "urn:queue:2",
+  "source": "urn:queue:2",
+  "route": ["urn:queue:2"],
+  "hop": 0,
+  "correlationId": "corr-0310",
+  "causationId": "evt-0310",
+  "version": "2.0",
   "payload": {
     "metricName": "queueDepth",
     "value": 23
@@ -330,8 +490,20 @@ For scrubbing, looping, manual injections.
 
 ```json
 {
-  "type": "LOOP_STARTED",
+  "type": "user.LOOP_STARTED",
+  "namespace": "user",
   "category": "USER",
+  "eventId": "evt-0900",
+  "timestamp": 1700000010000,
+  "simulationTime": 10000,
+  "sequence": 900,
+  "emitter": "urn:user:console",
+  "source": "urn:user:console",
+  "route": ["urn:user:console"],
+  "hop": 0,
+  "correlationId": "corr-0900",
+  "causationId": null,
+  "version": "2.0",
   "payload": {
     "subgraph": ["urn:pod:1", "urn:queue:2"],
     "iterations": 100
@@ -345,13 +517,103 @@ For scrubbing, looping, manual injections.
 
 ```json
 {
-  "type": "TIME_SCRUBBED",
+  "type": "user.TIME_SCRUBBED",
+  "namespace": "user",
   "category": "USER",
+  "eventId": "evt-0901",
+  "timestamp": 1700000010200,
+  "simulationTime": 10200,
+  "sequence": 901,
+  "emitter": "urn:user:console",
+  "source": "urn:user:console",
+  "route": ["urn:user:console"],
+  "hop": 0,
+  "correlationId": "corr-0900",
+  "causationId": "evt-0900",
+  "version": "2.0",
   "payload": {
     "from": 12000,
     "to": 8000
   }
 }
+
+---
+
+# 5.7 Bubbling Example (Route Growth)
+
+Below is the same logical event as it bubbles through three handlers. Each handler appends itself to `route` and increments `hop`.
+
+### Hop 0 (origin)
+
+```json
+{
+  "type": "message.MESSAGE_ENQUEUED",
+  "namespace": "message",
+  "category": "MESSAGE",
+  "eventId": "evt-2000",
+  "timestamp": 1700000002000,
+  "simulationTime": 2000,
+  "sequence": 2000,
+  "emitter": "urn:client:1",
+  "source": "urn:client:1",
+  "route": ["urn:client:1"],
+  "hop": 0,
+  "correlationId": "corr-2000",
+  "causationId": "evt-1999",
+  "version": "2.0",
+  "payload": {
+    "queueDepth": 5
+  }
+}
+```
+
+### Hop 1 (load balancer)
+
+```json
+{
+  "type": "message.MESSAGE_ENQUEUED",
+  "namespace": "message",
+  "category": "MESSAGE",
+  "eventId": "evt-2000",
+  "timestamp": 1700000002000,
+  "simulationTime": 2000,
+  "sequence": 2000,
+  "emitter": "urn:client:1",
+  "source": "urn:lb:1",
+  "route": ["urn:client:1", "urn:lb:1"],
+  "hop": 1,
+  "correlationId": "corr-2000",
+  "causationId": "evt-1999",
+  "version": "2.0",
+  "payload": {
+    "queueDepth": 5
+  }
+}
+```
+
+### Hop 2 (queue)
+
+```json
+{
+  "type": "message.MESSAGE_ENQUEUED",
+  "namespace": "message",
+  "category": "MESSAGE",
+  "eventId": "evt-2000",
+  "timestamp": 1700000002000,
+  "simulationTime": 2000,
+  "sequence": 2000,
+  "emitter": "urn:client:1",
+  "source": "urn:queue:2",
+  "route": ["urn:client:1", "urn:lb:1", "urn:queue:2"],
+  "hop": 2,
+  "correlationId": "corr-2000",
+  "causationId": "evt-1999",
+  "version": "2.0",
+  "payload": {
+    "queueDepth": 5
+  }
+}
+```
 ```
 
 ---
@@ -375,6 +637,12 @@ REQUEST_CREATED
 
 Trace reconstruction is tree-based.
 
+For bubbling and handler sequencing:
+
+* `route` captures the ordered traversal of component URNs
+* `hop` indicates the current handler index in `route`
+* `emitter` is always the original source; `source` is the current handler
+
 ---
 
 # 7. Event Ordering Guarantees
@@ -388,6 +656,8 @@ Sort by:
 ```
 
 No reliance on wall clock time.
+
+Routing order is defined solely by `route` and `hop`, not by global ordering.
 
 ---
 
@@ -417,7 +687,8 @@ Processing event E must:
 
 * `version` field mandatory
 * Breaking changes increment major
-* Backward-compatible additions increment minor
+* Additions increment minor
+* No backward-compatibility guarantee across major versions
 
 Example:
 
@@ -441,6 +712,7 @@ But MUST:
 * Follow base contract
 * Avoid side effects outside simulation
 * Respect deterministic replay
+* Use a stable namespace prefix
 
 ---
 
@@ -452,6 +724,11 @@ Event must be rejected if:
 * Missing correlationId for MESSAGE category
 * causationId refers to non-existent event
 * sequence is non-monotonic
+* namespace does not match type prefix
+* route is empty or route[0] != emitter
+* hop < 0 or hop >= route.length
+* source != route[hop]
+* route is mutated except by appending during bubbling
 
 ---
 
@@ -467,7 +744,7 @@ If distribution sampling occurs:
 
 # 14. Future Extensions (Reserved Fields)
 
-Reserved for v2:
+Reserved for v3:
 
 * distributedSimulationId
 * multiRegionTag

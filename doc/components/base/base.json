@@ -1,0 +1,77 @@
+{
+  "urn": "urn:component:base:template:base-001",
+  "name": "Base Component",
+  "type": "Base",
+  "category": "template",
+  "description": "Generic component template with minimal FSM and ports",
+  "version": "1.0.0",
+  "fsm": {
+    "initialState": "IDLE",
+    "states": {
+      "IDLE": { "description": "Ready to receive work." },
+      "ACTIVE": { "description": "Processing work." },
+      "FAILED": { "description": "Failure state." }
+    },
+    "transitions": [
+      {
+        "from": "IDLE",
+        "to": "ACTIVE",
+        "trigger": "WORK_RECEIVED",
+        "action": "beginWork()",
+        "description": "Start work"
+      },
+      {
+        "from": "ACTIVE",
+        "to": "IDLE",
+        "trigger": "WORK_COMPLETED",
+        "action": "finishWork()",
+        "description": "Finish work"
+      },
+      {
+        "from": "*",
+        "to": "FAILED",
+        "trigger": "ERROR",
+        "action": "recordError()",
+        "description": "Move to failed state"
+      }
+    ]
+  },
+  "config": {
+    "displayName": "Base Component",
+    "description": "Template configuration with safe defaults",
+    "maxConcurrency": 1,
+    "failureProbability": 0.0
+  },
+  "ports": [
+    {
+      "name": "input",
+      "direction": "ingress",
+      "capacity": 1000,
+      "dataType": "message",
+      "description": "Generic input"
+    },
+    {
+      "name": "output",
+      "direction": "egress",
+      "capacity": 1000,
+      "dataType": "message",
+      "description": "Generic output"
+    }
+  ],
+  "visualCues": {
+    "icon": "base.svg",
+    "defaultColor": "#4b5563",
+    "stateColors": {
+      "IDLE": "#4b5563",
+      "ACTIVE": "#0ea5e9",
+      "FAILED": "#b91c1c"
+    }
+  },
+  "metrics": {
+    "tracked": [
+      "workStarted",
+      "workCompleted",
+      "errorCount"
+    ]
+  }
+}
