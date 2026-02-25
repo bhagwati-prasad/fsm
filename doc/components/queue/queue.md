@@ -12,6 +12,7 @@ An enterprise queue doesn't just "hold" messages; it manages their visibility an
 * **CONGESTED:** Backpressure is active. Ingress exceeds Egress limits; the system may start dropping or throttling packets.
 * **CIRCUIT_BROKEN:** A safety state triggered by high downstream error rates. Egress is halted to allow consumer recovery.
 * **RECOVERING:** A "Half-Open" state testing the waters with low-volume egress before returning to full operation.
+* **FAILED:** Systemic failure or storage exhaustion. Requires manual intervention or restart.
 
 ---
 
@@ -30,13 +31,13 @@ To reach "Enterprise Grade," the queue implements several complex architectural 
 
 In a browser-based simulation, visual cues replace complex logs to provide immediate "State Intuition":
 
-| Element | Visual Cue | Logic / Trigger |
-| --- | --- | --- |
-| **Component Body** | **Fill Color** | Maps to State (Green=Idle, Orange=Congested, Red=Broken). |
-| **Outline/Stroke** | **Width/Style** | Thicker strokes for high `MessageRate`; Dashed lines for `Recovering`. |
-| **Shadow/Glow** | **Pulse Frequency** | Correlates to `ProcessingLatency`. Faster pulse = faster throughput. |
-| **Input/Output Lines** | **Flow Animation** | `stroke-dashoffset` speed represents Ingress/Egress rates. |
-| **DLQ Indicator** | **Color Shift** | Turns from Gray to Magenta when `DeadLetterRate > 0%`. |
+| Element | Visual Cue | Logic / Trigger | Event Category |
+| --- | --- | --- | --- |
+| **Component Body** | **Fill Color** | Maps to State (Green=Idle, Orange=Congested, Red=Broken). | COMPONENT |
+| **Outline/Stroke** | **Width/Style** | Thicker strokes for high `MessageRate`; Dashed lines for `Recovering`. | COMPONENT |
+| **Shadow/Glow** | **Pulse Frequency** | Correlates to `ProcessingLatency`. Faster pulse = faster throughput. | COMPONENT |
+| **Input/Output Lines** | **Flow Animation** | `stroke-dashoffset` speed represents Ingress/Egress rates. | MESSAGE |
+| **DLQ Indicator** | **Color Shift** | Turns from Gray to Magenta when `DeadLetterRate > 0%`. | METRIC |
 
 ---
 
@@ -65,13 +66,13 @@ These cues represent the internal state and health of the queue itself.
 
 | Visual Property | Architectural Meaning | Logic / Trigger |
 | --- | --- | --- |
-| **Background Color** | **FSM State** | Green (Idle), Blue (Processing), Orange (Congested), Red (Broken), Dark Maroon (Failed). |
-| **Border Color** | **Operational Status** | Gray (Normal), Red (Error Budget Exceeded), Bright Magenta (DLQ Ingress Active). |
-| **Border Thickness** | **Pressure/Load** | Defined by `log10(IngressRate)`. Thicker borders indicate higher throughput stress. |
-| **Border Style** | **Connectivity** | Solid (Healthy), Dotted (Circuit Broken), Dashed (Recovering/Testing). |
-| **Box-Shadow (Glow)** | **Queue Depth** | The "Spread" of the glow increases as the number of messages in the buffer grows. |
-| **Opacity** | **Lifecycle** | Lowered opacity for decommissioned or offline shards/partitions. |
-| **Icons (Overlay)** | **Behavioral Type** | Sleep icon (Idle), Gear (Processing), Warning Triangle (Congested), Skull/Cross (Failed). |
+| **Background Color** | **FSM State** | Green (Idle), Blue (Processing), Orange (Congested), Red (Broken), Dark Maroon (Failed). | COMPONENT |
+| **Border Color** | **Operational Status** | Gray (Normal), Red (Error Budget Exceeded), Bright Magenta (DLQ Ingress Active). | COMPONENT |
+| **Border Thickness** | **Pressure/Load** | Defined by `log10(IngressRate)`. Thicker borders indicate higher throughput stress. | METRIC |
+| **Border Style** | **Connectivity** | Solid (Healthy), Dotted (Circuit Broken), Dashed (Recovering/Testing). | COMPONENT |
+| **Box-Shadow (Glow)** | **Queue Depth** | The "Spread" of the glow increases as the number of messages in the buffer grows. | METRIC |
+| **Opacity** | **Lifecycle** | Lowered opacity for decommissioned or offline shards/partitions. | COMPONENT |
+| **Icons (Overlay)** | **Behavioral Type** | Sleep icon (Idle), Gear (Processing), Warning Triangle (Congested), Skull/Cross (Failed). | COMPONENT |
 
 ---
 
@@ -81,10 +82,10 @@ These cues represent the interaction between the Producer, Queue, and Consumer.
 
 | Visual Property | Architectural Meaning | Logic / Trigger |
 | --- | --- | --- |
-| **Line Speed** | **Egress Velocity** | Speed of the `stroke-dashoffset` animation represents how fast consumers are processing. |
-| **Line Color** | **Response Health** | Green (200 OK), Yellow (Retrying/Timeout), Red (4XX/5XX Errors). |
-| **Line Weight** | **Traffic Volume** | Thicker lines between components indicate higher request-per-second (RPS). |
-| **Directional Arrows** | **Data Flow** | Active animation indicates data movement; static lines indicate an idle or blocked connection. |
+| **Line Speed** | **Egress Velocity** | Speed of the `stroke-dashoffset` animation represents how fast consumers are processing. | MESSAGE |
+| **Line Color** | **Response Health** | Green (200 OK), Yellow (Retrying/Timeout), Red (4XX/5XX Errors). | MESSAGE |
+| **Line Weight** | **Traffic Volume** | Thicker lines between components indicate higher request-per-second (RPS). | MESSAGE |
+| **Directional Arrows** | **Data Flow** | Active animation indicates data movement; static lines indicate an idle or blocked connection. | MESSAGE |
 
 ---
 
@@ -94,10 +95,10 @@ These target specific enterprise patterns like "Poison Pills" and "Hot Shards."
 
 | Visual Property | Architectural Meaning | Logic / Trigger |
 | --- | --- | --- |
-| **Pulsing Animation** | **Activity/Latency** | A slow pulse indicates high latency; a rapid pulse indicates high-speed processing. |
-| **Shimmer Effect** | **Ingress Activity** | A horizontal "shimmer" across the component during bulk data ingestion. |
-| **Segmented Grid** | **Sharding Health** | Dividing the component into a 4x4 grid; individual red cells indicate "Hot Shards" or partition failures. |
-| **Color Bleeding** | **DLQ Redrive** | A red gradient "leaking" from the main Queue into the Shadow DLQ component. |
+| **Pulsing Animation** | **Activity/Latency** | A slow pulse indicates high latency; a rapid pulse indicates high-speed processing. | METRIC |
+| **Shimmer Effect** | **Ingress Activity** | A horizontal "shimmer" across the component during bulk data ingestion. | COMPONENT |
+| **Segmented Grid** | **Sharding Health** | Dividing the component into a 4x4 grid; individual red cells indicate "Hot Shards" or partition failures. | COMPONENT |
+| **Color Bleeding** | **DLQ Redrive** | A red gradient "leaking" from the main Queue into the Shadow DLQ component. | COMPONENT |
 
 ---
 
